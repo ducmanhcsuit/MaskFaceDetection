@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Dataset (tải lại / sinh lại bằng src/prepare_data.py)
+MaskFaceDataset/
+data/yolo/*
+!data/yolo/data.yaml
+
+# Weights & logs
+yolo11s.pt
+runs/yolo11s_mask/weights/last.pt
+runs_train.log
+
+# LaTeX build
+docs/latex/*.aux
+docs/latex/*.log
+docs/latex/*.out
+docs/latex/*.toc
+docs/latex/*.synctex.gz
+docs/latex/*.fdb_latexmk
+docs/latex/*.fls

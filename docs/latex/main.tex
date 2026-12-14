@@ -1,0 +1,953 @@
+% =====================================================================
+%  BÁO CÁO THỰC HÀNH LAB 05 — PHÁT HIỆN ĐEO KHẨU TRANG (CS406)
+%  Biên dịch: pdfLaTeX (khuyến nghị) hoặc XeLaTeX. Trên Overleaf: tải
+%  main.tex + thư mục figures/ (cùng cấp), Menu > Compiler = pdfLaTeX.
+% =====================================================================
+\documentclass[12pt,a4paper]{article}
+
+% ---------- Engine & tiếng Việt ----------
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+\else
+  \usepackage{fontspec}
+\fi
+\usepackage[vietnamese]{babel}
+
+% ---------- Bố cục ----------
+\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.2}
+\usepackage{indentfirst}
+\setlength{\parskip}{4pt}
+
+% ---------- Gói chức năng ----------
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{../figures/}{figures/}}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,babel}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[unicode,colorlinks=true,linkcolor=blue!60!black,citecolor=green!45!black,urlcolor=blue!70!black]{hyperref}
+
+% ---------- Định dạng ----------
+\titleformat{\section}{\Large\bfseries\color{blue!50!black}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CS406 -- Lab 05}
+\fancyhead[R]{\small Phát hiện đeo khẩu trang}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{15pt}
+
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{gray!8},
+  frame=single,rulecolor=\color{gray!40},breaklines=true,columns=fullflexible}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\wm}{\texttt{with\_mask}}
+\newcommand{\wom}{\texttt{without\_mask}}
+\newcommand{\inc}{\texttt{mask\_weared\_incorrect}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+% =====================================================================
+\begin{document}
+
+% ---------------------------- TRANG BÌA ------------------------------
+\begin{titlepage}
+  \centering
+  {\large\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\\
+  TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN\\
+  KHOA KHOA HỌC MÁY TÍNH\par}
+  \vspace{0.6cm}
+  \rule{0.6\textwidth}{0.6pt}\par
+  \vspace{2.2cm}
+  {\Large\bfseries BÁO CÁO THỰC HÀNH LAB 05\par}
+  \vspace{0.8cm}
+  {\LARGE\bfseries\color{blue!50!black} PHÁT HIỆN ĐEO KHẨU TRANG TRONG ẢNH\par}
+  \vspace{0.3cm}
+  {\large\itshape Mask Wearing Detection with YOLO11\par}
+  \vspace{2.2cm}
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Môn học:}            & CS406 \\[3pt]
+    \textbf{Giảng viên hướng dẫn:} & \ldots\ldots\ldots\ldots\ldots\ldots\ldots\ldots \\[3pt]
+    \textbf{Sinh viên thực hiện:}  & \ldots\ldots\ldots\ldots\ldots\ldots\ldots\ldots \\[3pt]
+    \textbf{MSSV:}               & \ldots\ldots\ldots\ldots\ldots\ldots\ldots\ldots \\[3pt]
+    \textbf{Lớp:}                & \ldots\ldots\ldots\ldots\ldots\ldots\ldots\ldots \\
+  \end{tabular}
+  \vfill
+  {\large Thành phố Hồ Chí Minh, tháng 12 năm 2026\par}
+\end{titlepage}
+
+% ---------------------------- TÓM TẮT --------------------------------
+\begin{abstract}
+\noindent Báo cáo trình bày quá trình xây dựng một mô hình phát hiện đeo khẩu trang
+trong ảnh, xem như bài toán phát hiện đối tượng hai lớp (\wm{} và \wom{}).
+Mô hình YOLO11s được tinh chỉnh từ trọng số tiền huấn luyện trên COCO, sử dụng
+bộ dữ liệu MaskFaceDataset gồm 853 ảnh và 4.072 khuôn mặt, trong đó nhãn
+``đeo sai'' được gộp vào lớp \wom. Trên tập kiểm tra, mô hình đạt
+\textbf{mAP50 = 0,935} và \textbf{mAP50-95 = 0,657}, với tốc độ suy luận khoảng
+6\,ms/ảnh trên GPU laptop. Phân tích lỗi cho thấy khâu phân loại gần như không
+còn nhầm lẫn (5 lỗi sai lớp trên 568 khuôn mặt); nút thắt chính nằm ở việc định vị
+các khuôn mặt rất nhỏ (cạnh dưới 16\,px, recall 81\%) và ở chất lượng nhãn của
+dữ liệu. Báo cáo cũng thử nghiệm mô hình trên ảnh ngoài dataset và xây dựng một
+ứng dụng web minh hoạ bằng Gradio.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\newpage
+
+% =====================================================================
+\section{Giới thiệu bài toán}
+% =====================================================================
+
+Đeo khẩu trang nơi công cộng là một biện pháp phòng lây nhiễm bệnh đường hô hấp
+hiệu quả, nhưng việc giám sát thủ công ở bệnh viện, nhà ga hay trường học tốn nhiều
+nhân lực. Bài toán \textbf{phát hiện đeo khẩu trang} (\emph{mask wearing detection})
+đòi hỏi một hệ thống thị giác máy tính tự động trả lời hai câu hỏi cho mỗi bức ảnh:
+
+\begin{enumerate}
+  \item \textbf{Ở đâu} có khuôn mặt người? Câu hỏi này được giải quyết bằng việc định vị
+        \emph{bounding box}.
+  \item Mỗi khuôn mặt \textbf{có đeo khẩu trang đúng cách hay không}? Đây là bài toán phân loại.
+\end{enumerate}
+
+Vì cần cả định vị lẫn phân loại nhiều đối tượng trong cùng một ảnh (mỗi ảnh có thể
+chứa từ 1 đến hơn 100 khuôn mặt), đây là bài toán \textbf{phát hiện đối tượng}
+(\emph{object detection}) chứ không phải phân loại ảnh (\emph{image classification}).
+
+\paragraph{Đầu vào.} Một ảnh RGB bất kỳ.
+
+\paragraph{Đầu ra.} Danh sách các bộ $(x_1, y_1, x_2, y_2, c, s)$, trong đó
+$(x_1,y_1,x_2,y_2)$ là toạ độ bounding box, $c$ là lớp và $s\in[0,1]$ là độ tin cậy.
+Hai lớp được định nghĩa ở Bảng~\ref{tab:classes}.
+
+\begin{table}[H]
+  \centering
+  \caption{Định nghĩa hai lớp đầu ra}
+  \label{tab:classes}
+  \begin{tabularx}{0.85\textwidth}{@{}lY@{}}
+    \toprule
+    \textbf{Lớp} & \textbf{Ý nghĩa} \\
+    \midrule
+    \wm    & Đeo khẩu trang \textbf{đúng} cách (che kín mũi và miệng) \\
+    \wom   & \textbf{Không} đeo khẩu trang, hoặc đeo sai (kéo xuống cằm, hở mũi) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Thách thức chính.} Khuôn mặt rất nhỏ trong ảnh đám đông; các khuôn mặt
+che khuất lẫn nhau; góc nhìn và kiểu khẩu trang đa dạng (y tế, vải, N95, màu đen);
+dữ liệu mất cân bằng mạnh giữa hai lớp.
+
+% =====================================================================
+\section{Mô tả dữ liệu}
+% =====================================================================
+
+\subsection{Tổng quan}
+
+MaskFaceDataset~\cite{kaggle_mask} gồm \textbf{853 ảnh PNG}, mỗi ảnh đi kèm một file
+nhãn \textbf{Pascal VOC (XML)} cùng tên. Mỗi đối tượng được gán tên lớp và bounding
+box $(x_{\min}, y_{\min}, x_{\max}, y_{\max})$ theo pixel. Các thống kê chính được
+trình bày ở Bảng~\ref{tab:dataset}.
+
+\begin{table}[H]
+  \centering
+  \caption{Thống kê tổng quan MaskFaceDataset}
+  \label{tab:dataset}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Thuộc tính} & \textbf{Giá trị} \\
+    \midrule
+    Số ảnh                                  & 853 \\
+    Tổng số bounding box (khuôn mặt)        & 4.072 \\
+    Số khuôn mặt / ảnh                      & trung bình 4,8; tối đa 115 \\
+    Kích thước ảnh phổ biến                 & $301\times400$, $400\times267$, $400\times225$ \\
+    Cạnh bbox ($\sqrt{\text{diện tích}}$), trung vị & \textbf{23\,px} \\
+    Tỉ lệ bbox có cạnh $<16$\,px            & 28,3\% \\
+    Tỉ lệ bbox có cạnh $<32$\,px            & 68,1\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Dữ liệu gốc có \textbf{3 nhãn}: \wm{} (3.232 bbox), \wom{} (717 bbox) và
+\inc{} (123 bbox). Ảnh trong dataset có kích thước nhỏ (cạnh dài khoảng 400\,px).
+
+\subsection{Gộp về hai lớp}
+
+Đề bài yêu cầu 2 lớp, trong đó \wm{} nghĩa là \textbf{đeo đúng}. Vì vậy nhãn
+\inc{} (đeo sai: hở mũi, kéo xuống cằm) được \textbf{gộp vào \wom}. Về mặt phòng dịch,
+người đeo sai cũng không được bảo vệ, nên một hệ thống giám sát cần cảnh báo họ. Lựa
+chọn này còn bổ sung 123 mẫu cho lớp thiểu số. Phân bố sau khi gộp được cho ở
+Bảng~\ref{tab:merged}.
+
+\begin{table}[H]
+  \centering
+  \caption{Phân bố lớp sau khi gộp}
+  \label{tab:merged}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Lớp sau khi gộp} & \textbf{Số bbox} & \textbf{Tỉ lệ} \\
+    \midrule
+    \wm                        & 3.232 & 79,4\% \\
+    \wom{} (gồm cả đeo sai)    &   840 & 20,6\% \\
+    \midrule
+    Tổng                       & 4.072 & 100\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Chia tập}
+
+Dữ liệu được chia theo ảnh với tỉ lệ \textbf{70/15/15} (seed = 42). Để tỉ lệ lớp thiểu
+số ở ba tập tương đương nhau, ảnh được chia thành hai nhóm (có hoặc không chứa ít nhất
+một khuôn mặt \wom) rồi mới chia từng nhóm và trộn lại (phân tầng thô). Kết quả ở
+Bảng~\ref{tab:split}.
+
+\begin{table}[H]
+  \centering
+  \caption{Kết quả chia tập train/validation/test}
+  \label{tab:split}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \textbf{Tập} & \textbf{Số ảnh} & \textbf{\wm} & \textbf{\wom} \\
+    \midrule
+    Train      & 597 & 2.233 & 570 \\
+    Validation & 128 &   581 & 120 \\
+    Test       & 128 &   418 & 150 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{dataset_stats.png}
+  \caption[Thống kê dataset]{Thống kê dataset. Trái: phân bố nhãn gốc. Giữa: phân bố
+  sau khi gộp, theo từng tập. Phải: phân bố kích thước bbox; đa số khuôn mặt chiếm dưới
+  10\% cạnh ảnh.}
+  \label{fig:stats}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{dataset_samples.png}
+  \caption[Ảnh mẫu với nhãn gốc]{Ảnh mẫu với nhãn gốc. Dataset có cả ảnh cận mặt lẫn
+  ảnh đám đông với khuôn mặt rất nhỏ. Một số khuôn mặt không được gán nhãn (ví dụ người
+  phía sau quầy ở ảnh 769, người đi bộ ở ảnh 418).}
+  \label{fig:samples}
+\end{figure}
+
+\subsection{Nhận xét về dữ liệu}
+
+\begin{itemize}
+  \item \textbf{Mất cân bằng lớp} khoảng 4:1, nghiêng về \wm.
+  \item \textbf{Đối tượng nhỏ chiếm đa số}: gần 70\% khuôn mặt có cạnh dưới 32\,px trên
+        ảnh gốc khoảng 400\,px. Đây là lý do chọn kích thước đầu vào 640 (phóng to ảnh
+        khoảng 1,6 lần).
+  \item \textbf{Nhãn chưa đầy đủ và có nhiễu}: nhiều khuôn mặt nhỏ ở hậu cảnh không được
+        gán nhãn, và một vài khuôn mặt đeo hở mũi vẫn mang nhãn \wm. Điều này ảnh hưởng
+        trực tiếp đến cách đọc các chỉ số đánh giá (Mục~\ref{sec:error}).
+\end{itemize}
+
+\subsection{Tiền xử lý}
+
+Script \file{src/prepare\_data.py} chuyển mỗi bbox VOC sang định dạng YOLO
+\file{class x\_center y\_center width height}, trong đó toạ độ được chuẩn hoá về $[0,1]$:
+\begin{equation}
+  x_c = \frac{x_{\min}+x_{\max}}{2W},\quad
+  y_c = \frac{y_{\min}+y_{\max}}{2H},\quad
+  w   = \frac{x_{\max}-x_{\min}}{W},\quad
+  h   = \frac{y_{\max}-y_{\min}}{H},
+\end{equation}
+với $W, H$ là chiều rộng và chiều cao ảnh. Các bbox vượt biên ảnh được cắt lại trước
+khi chuyển đổi, và script sinh file cấu hình \file{data.yaml} cho Ultralytics.
+
+% =====================================================================
+\section{Kiến trúc mô hình}
+% =====================================================================
+
+\subsection{Lý do chọn YOLO11}
+
+\begin{table}[H]
+  \centering
+  \caption{Lựa chọn mô hình}
+  \label{tab:model-choice}
+  \begin{tabularx}{\textwidth}{@{}lY@{}}
+    \toprule
+    \textbf{Tiêu chí} & \textbf{Lựa chọn} \\
+    \midrule
+    Họ mô hình & \textbf{One-stage detector} (YOLO~\cite{redmon2016yolo}): nhanh, phù hợp cả
+                 ứng dụng thời gian thực (camera) \\
+    Phiên bản  & \textbf{YOLO11s} (Ultralytics 8.4~\cite{yolo11}): 9,4 triệu tham số, 21,7 GFLOPs \\
+    Khởi tạo   & Trọng số \textbf{tiền huấn luyện trên COCO}~\cite{lin2014coco}: dataset chỉ có
+                 597 ảnh train nên transfer learning là cần thiết \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+So với detector hai giai đoạn như Faster R-CNN~\cite{ren2015faster}, YOLO nhanh hơn
+nhiều lần với độ chính xác tương đương trên bài toán ít lớp. Bản \texttt{s} (small)
+cân bằng giữa tốc độ và khả năng phát hiện khuôn mặt nhỏ; bản \texttt{n} (nano) thường
+kém hơn rõ rệt với đối tượng nhỏ.
+
+\subsection{Cấu trúc mạng}
+
+Kiến trúc tổng quát của YOLO11s được minh hoạ ở Hình~\ref{fig:arch}.
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      >=Stealth, font=\small,
+      box/.style={draw, rounded corners=3pt, align=center, inner sep=5pt, line width=0.6pt},
+      lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}]
+    \node[box, fill=gray!12, minimum height=1.4cm] (in) {Ảnh đầu vào\\$640\times640\times3$};
+    \node[box, fill=blue!10, minimum height=3.6cm, minimum width=2.6cm, right=0.9cm of in] (bb)
+         {\textbf{Backbone}\\[2pt]Conv + C3k2\\SPPF\\C2PSA};
+    \node[box, fill=green!12, minimum height=3.6cm, minimum width=2.4cm, right=2.0cm of bb] (neck)
+         {\textbf{Neck}\\[2pt]FPN + PAN\\(C3k2)};
+    \node[box, fill=orange!18, minimum width=3.2cm, right=1.3cm of neck, yshift=1.25cm] (h3)
+         {\textbf{Head P3} ($80\times80$)\\mặt nhỏ};
+    \node[box, fill=orange!18, minimum width=3.2cm, right=1.3cm of neck] (h4)
+         {\textbf{Head P4} ($40\times40$)\\mặt vừa};
+    \node[box, fill=orange!18, minimum width=3.2cm, right=1.3cm of neck, yshift=-1.25cm] (h5)
+         {\textbf{Head P5} ($20\times20$)\\mặt lớn};
+    \node[box, fill=red!10, minimum height=1.4cm, right=0.9cm of h4] (nms)
+         {NMS\\bbox + lớp\\+ conf};
+
+    \draw[->] (in) -- (bb);
+    \draw[->] ([yshift=1.25cm]bb.east) -- node[lbl, above]{P3, stride 8}  ([yshift=1.25cm]neck.west);
+    \draw[->] (bb.east)                -- node[lbl, above]{P4, stride 16} (neck.west);
+    \draw[->] ([yshift=-1.25cm]bb.east) -- node[lbl, above]{P5, stride 32} ([yshift=-1.25cm]neck.west);
+    \draw[->] (neck.east |- h3) -- (h3.west);
+    \draw[->] (neck.east)       -- (h4.west);
+    \draw[->] (neck.east |- h5) -- (h5.west);
+    \draw[->] (h3.east) -- (nms);
+    \draw[->] (h4.east) -- (nms);
+    \draw[->] (h5.east) -- (nms);
+  \end{tikzpicture}}
+  \caption{Kiến trúc tổng quát của YOLO11s cho bài toán phát hiện khẩu trang}
+  \label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Backbone}: các khối Conv và \textbf{C3k2} (biến thể CSP với kernel nhỏ,
+        nhẹ hơn C2f của YOLOv8) trích xuất đặc trưng đa mức. \textbf{SPPF} (Spatial
+        Pyramid Pooling -- Fast) mở rộng trường tiếp nhận. \textbf{C2PSA} (Partial
+        Self-Attention) giúp mô hình chú ý vào vùng quan trọng như vùng mũi--miệng.
+  \item \textbf{Neck (FPN + PAN)}~\cite{lin2017fpn,liu2018panet}: kết hợp đặc trưng ngữ
+        nghĩa sâu (top-down) với đặc trưng chi tiết nông (bottom-up), rất quan trọng khi
+        phát hiện khuôn mặt nhỏ.
+  \item \textbf{Head}: \emph{decoupled} (tách nhánh phân loại và hồi quy bbox) và
+        \emph{anchor-free}, dự đoán trên 3 tỉ lệ (stride 8/16/32). Nhánh P3 (lưới
+        $80\times80$) chịu trách nhiệm cho các khuôn mặt nhỏ, vốn chiếm đa số trong dataset.
+  \item Lớp đầu ra được thay từ 80 lớp COCO sang \textbf{2 lớp}: 493/499 tensor trọng số
+        được kế thừa, chỉ phần phân loại của head được khởi tạo lại.
+\end{itemize}
+
+\subsection{Hàm mất mát}
+
+Hàm mất mát tổng là tổng có trọng số của ba thành phần:
+\begin{equation}
+  \mathcal{L} = \lambda_{\text{box}}\,\mathcal{L}_{\text{CIoU}}
+              + \lambda_{\text{dfl}}\,\mathcal{L}_{\text{DFL}}
+              + \lambda_{\text{cls}}\,\mathcal{L}_{\text{BCE}},
+  \qquad (\lambda_{\text{box}}, \lambda_{\text{dfl}}, \lambda_{\text{cls}}) = (7{,}5;\ 1{,}5;\ 0{,}5),
+\end{equation}
+trong đó:
+\begin{itemize}
+  \item $\mathcal{L}_{\text{CIoU}}$ (\emph{box loss})~\cite{zheng2020ciou}: ngoài IoU còn phạt
+        khoảng cách tâm và độ lệch tỉ lệ khung giữa bbox dự đoán và bbox thật;
+  \item $\mathcal{L}_{\text{DFL}}$ (\emph{Distribution Focal Loss})~\cite{li2020gfl}: mô hình hoá
+        vị trí mỗi cạnh bbox như một phân phối rời rạc, giúp tinh chỉnh biên;
+  \item $\mathcal{L}_{\text{BCE}}$ (\emph{classification loss}): binary cross-entropy cho từng lớp.
+\end{itemize}
+Mẫu dương được gán bằng \textbf{Task-Aligned Assigner}~\cite{feng2021tood}, chọn các điểm
+dự đoán có điểm kết hợp giữa độ tin cậy phân loại và IoU cao nhất với bbox thật.
+
+% =====================================================================
+\section{Quy trình huấn luyện}
+% =====================================================================
+
+Toàn bộ quy trình từ dữ liệu thô đến ứng dụng được tóm tắt ở Hình~\ref{fig:pipeline}.
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      >=Stealth, font=\small, node distance=1.9cm,
+      box/.style={draw, rounded corners=3pt, align=center, inner sep=5pt,
+                  minimum height=1.5cm, line width=0.6pt},
+      lbl/.style={font=\scriptsize\ttfamily, fill=white, inner sep=1pt}]
+    \node[box, fill=gray!12] (a) {VOC XML\\3 lớp};
+    \node[box, fill=blue!10, right=of a] (b) {YOLO txt\\2 lớp\\70/15/15};
+    \node[box, fill=green!12, right=of b] (c) {YOLO11s\\fine-tune\\100 epoch};
+    \node[box, fill=yellow!20, right=1.2cm of c] (d) {\texttt{best.pt}\\(fitness\\trên val)};
+    \node[box, fill=orange!18, right=2.4cm of d, yshift=1.1cm] (e) {Đánh giá test\\+ phân tích lỗi};
+    \node[box, fill=red!10, right=2.4cm of d, yshift=-1.1cm] (f) {Ảnh mới\\+ ứng dụng web};
+
+    \draw[->] (a) -- node[lbl, above=2pt]{prepare\_data.py} (b);
+    \draw[->] (b) -- node[lbl, above=2pt]{train.py} (c);
+    \draw[->] (c) -- (d);
+    \draw[->] (d.east) -- ++(0.5,0) |- node[lbl, pos=0.75, above]{evaluate.py} (e.west);
+    \draw[->] (d.east) -- ++(0.5,0) |- node[lbl, pos=0.75, below]{predict.py / app.py} (f.west);
+  \end{tikzpicture}}
+  \caption{Quy trình thực nghiệm từ dữ liệu thô đến ứng dụng}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Cấu hình huấn luyện}
+
+\begin{table}[H]
+  \centering
+  \caption{Siêu tham số huấn luyện}
+  \label{tab:hparams}
+  \begin{tabularx}{\textwidth}{@{}llY@{}}
+    \toprule
+    \textbf{Siêu tham số} & \textbf{Giá trị} & \textbf{Ghi chú} \\
+    \midrule
+    Kích thước ảnh   & 640 & phóng to ảnh gốc khoảng 400\,px để khuôn mặt nhỏ rõ hơn \\
+    Epochs / patience & 100 / 30 & early stopping không kích hoạt \\
+    Batch size       & 16 & \\
+    Optimizer        & AdamW, $\text{lr}_0 = 10^{-3}$, weight decay $5\cdot10^{-4}$ & \\
+    Lịch học         & Cosine, warmup 3 epoch & $\text{lr}_f = 0{,}01$ \\
+    Mixed precision  & AMP (FP16) & \\
+    Seed             & 42, deterministic & tái lập được \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Tăng cường dữ liệu}
+
+\begin{table}[H]
+  \centering
+  \caption{Các kỹ thuật tăng cường dữ liệu}
+  \label{tab:aug}
+  \begin{tabularx}{\textwidth}{@{}llY@{}}
+    \toprule
+    \textbf{Kỹ thuật} & \textbf{Tham số} & \textbf{Mục đích} \\
+    \midrule
+    Mosaic            & $p = 1{,}0$; tắt ở 10 epoch cuối & ghép 4 ảnh, tạo nhiều mặt nhỏ và ngữ cảnh đa dạng \\
+    Lật ngang         & $p = 0{,}5$ & khuôn mặt đối xứng trái--phải \\
+    Scale / Translate & $\pm50\%$ / $\pm10\%$ & đa dạng kích thước khuôn mặt \\
+    Xoay              & $\pm5^\circ$ & nghiêng đầu nhẹ \\
+    HSV               & h 0,015; s 0,7; v 0,4 & đa dạng màu khẩu trang và ánh sáng \\
+    Random erasing    & 0,4 & mô phỏng che khuất \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Không dùng lật dọc vì khuôn mặt người không bao giờ lộn ngược trong bối cảnh thực tế.
+
+\subsection{Diễn biến huấn luyện}
+
+Mô hình được huấn luyện trên \textbf{NVIDIA RTX 5050 Laptop (8\,GB)} với PyTorch 2.11
++ CUDA 12.8. Quá trình 100 epoch mất \textbf{khoảng 20 phút} (khoảng 12 giây/epoch).
+Mô hình tốt nhất được chọn theo chỉ số \emph{fitness} trên tập validation:
+\begin{equation}
+  \text{fitness} = 0{,}1\cdot\text{mAP50} + 0{,}9\cdot\text{mAP50-95},
+\end{equation}
+và đạt cực đại tại \textbf{epoch 76}. Bảng~\ref{tab:progress} trích các chỉ số
+validation tại một số mốc.
+
+\begin{table}[H]
+  \centering
+  \caption{Chỉ số trên tập validation tại một số epoch}
+  \label{tab:progress}
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    \textbf{Epoch} & \textbf{Precision} & \textbf{Recall} & \textbf{mAP50} & \textbf{mAP50-95} & \textbf{Val cls loss} \\
+    \midrule
+    1   & 0,413 & 0,235 & 0,268 & 0,125 & 3,682 \\
+    10  & 0,852 & 0,790 & 0,850 & 0,508 & 0,756 \\
+    25  & 0,884 & 0,791 & 0,854 & 0,525 & 0,644 \\
+    50  & 0,895 & 0,864 & 0,907 & 0,555 & 0,571 \\
+    \rowcolor{yellow!20}
+    76  & 0,940 & 0,841 & 0,917 & 0,589 & 0,534 \\
+    100 & 0,926 & 0,845 & 0,911 & 0,581 & 0,531 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{train_curves.png}
+  \caption{Loss và các chỉ số trên tập validation theo epoch}
+  \label{fig:curves}
+\end{figure}
+
+\paragraph{Nhận xét.}
+\begin{itemize}
+  \item Loss train giảm đều. Loss val giảm nhanh trong 20 epoch đầu rồi đi ngang từ khoảng
+        epoch 50 và không tăng trở lại, nên \textbf{không có dấu hiệu overfitting rõ rệt}.
+  \item mAP50 đạt khoảng 0,85 chỉ sau 10 epoch nhờ trọng số COCO. Phần còn lại của quá trình
+        chủ yếu cải thiện độ chính xác định vị (mAP50-95 tăng từ 0,51 lên 0,59).
+  \item Precision (khoảng 0,93) luôn cao hơn recall (khoảng 0,85): mô hình ``thận trọng'',
+        lỗi chủ yếu là \textbf{bỏ sót} chứ không phải báo nhầm.
+\end{itemize}
+
+% =====================================================================
+\section{Kết quả đánh giá}
+% =====================================================================
+
+\subsection{Độ đo đánh giá}
+
+Một dự đoán được xem là đúng (\emph{true positive}, TP) nếu cùng lớp và có IoU với một
+bbox thật vượt ngưỡng $t$:
+\begin{equation}
+  \text{IoU}(B_p, B_g) = \frac{|B_p \cap B_g|}{|B_p \cup B_g|}.
+\end{equation}
+Từ đó tính precision và recall:
+\begin{equation}
+  P = \frac{TP}{TP + FP}, \qquad R = \frac{TP}{TP + FN}.
+\end{equation}
+Average Precision (AP) của một lớp là diện tích dưới đường Precision--Recall (nội suy
+101 điểm theo chuẩn COCO), và mAP là trung bình AP trên $C=2$ lớp:
+\begin{equation}
+  \text{AP}_c^{t} = \int_0^1 p_c^{t}(r)\,dr,\qquad
+  \text{mAP50} = \frac{1}{C}\sum_{c=1}^{C}\text{AP}_c^{0{,}5},\qquad
+  \text{mAP50-95} = \frac{1}{10}\sum_{t\in\{0{,}5;\,0{,}55;\,\ldots;\,0{,}95\}}\frac{1}{C}\sum_{c=1}^{C}\text{AP}_c^{t}.
+\end{equation}
+P và R trong các bảng dưới đây được báo cáo tại ngưỡng confidence tối ưu F1.
+
+\subsection{Chỉ số tổng hợp}
+
+\begin{table}[H]
+  \centering
+  \caption{Kết quả đánh giá của \texttt{best.pt} trên tập validation và test}
+  \label{tab:results}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Tập} & \textbf{Precision} & \textbf{Recall} & \textbf{mAP50} & \textbf{mAP50-95} \\
+    \midrule
+    Validation (128 ảnh, 701 mặt) & 0,940 & 0,841 & 0,918 & 0,591 \\
+    \textbf{Test} (128 ảnh, 568 mặt) & \textbf{0,957} & \textbf{0,880} & \textbf{0,935} & \textbf{0,657} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Kết quả trên tập test cao hơn validation khoảng 2 điểm mAP50, nhưng điều này
+\emph{không} có nghĩa là mô hình ``tốt hơn trên test''. Với chỉ 128 ảnh mỗi tập, chênh
+lệch này nằm trong biên dao động do cách chia. Ngoài ra, tập validation có hai ảnh đám
+đông rất dày (83 và 51 khuôn mặt, phần lớn là mặt nhỏ) làm giảm recall.
+
+\subsection{Kết quả theo từng lớp}
+
+\begin{table}[H]
+  \centering
+  \caption{Kết quả theo từng lớp trên tập test}
+  \label{tab:per-class}
+  \begin{tabular}{@{}lrcccc@{}}
+    \toprule
+    \textbf{Lớp} & \textbf{Số mặt} & \textbf{Precision} & \textbf{Recall} & \textbf{AP50} & \textbf{AP50-95} \\
+    \midrule
+    \wm  & 418 & 0,954 & 0,914 & \textbf{0,956} & 0,705 \\
+    \wom & 150 & 0,960 & 0,847 & \textbf{0,914} & 0,609 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \wm{} tốt hơn \wom{} khoảng 4 điểm AP50. Nguyên nhân là lớp này có gấp 4 lần dữ
+        liệu và đặc trưng thị giác rõ ràng (một mảng màu đồng nhất che nửa dưới khuôn mặt).
+  \item \wom{} có precision cao nhưng recall thấp hơn: mô hình bỏ sót khuôn mặt không đeo
+        khẩu trang nhiều hơn. Một khuôn mặt không đeo khẩu trang ở xa trông giống ``một
+        khuôn mặt bình thường'' và dễ lẫn vào nền.
+  \item \textbf{Tốc độ suy luận}: khoảng 5,8\,ms/ảnh cho bước inference và khoảng 8\,ms/ảnh
+        tính cả tiền xử lý và hậu xử lý (NMS) trên GPU, tức trên 100 FPS, đủ cho ứng dụng
+        thời gian thực.
+\end{itemize}
+
+\subsection{Ma trận nhầm lẫn và đường cong PR, F1}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{test_confusion_matrix_normalized.png}
+  \caption{Ma trận nhầm lẫn chuẩn hoá theo cột (cột = nhãn thật) trên tập test}
+  \label{fig:cm}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Nhầm lẫn giữa hai lớp rất ít}: 2\% \wom{} bị đoán thành \wm{} và 1\% theo
+        chiều ngược lại. Khi mô hình đã tìm thấy khuôn mặt, nó gần như luôn phân loại đúng.
+  \item Khoảng 3\% khuôn mặt mỗi lớp bị \textbf{bỏ sót hoàn toàn} (hàng \emph{background}).
+  \item Cột \emph{background} cho thấy phần lớn các dự đoán ``thừa'' (không khớp nhãn nào)
+        mang nhãn \wm{} (61\%). Mục~\ref{sec:error} chỉ ra rằng phần lớn trong số này thực ra
+        là \textbf{khuôn mặt thật không được gán nhãn}.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{test_BoxPR_curve.png}
+    \caption{Đường Precision--Recall}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{test_BoxF1_curve.png}
+    \caption{F1 theo ngưỡng confidence}
+  \end{subfigure}
+  \caption{Đường cong PR và F1 trên tập test}
+  \label{fig:pr-f1}
+\end{figure}
+
+\subsection{Phân tích lỗi}
+\label{sec:error}
+
+Các dự đoán có confidence $\geq 0{,}25$ được ghép với nhãn thật theo IoU $\geq 0{,}5$ trên
+tập test. Kết quả theo kích thước khuôn mặt và theo loại lỗi được trình bày ở
+Bảng~\ref{tab:size} và Bảng~\ref{tab:errors}.
+
+\begin{table}[H]
+  \centering
+  \begin{minipage}[t]{0.56\textwidth}
+    \centering
+    \caption{Recall theo kích thước khuôn mặt (test)}
+    \label{tab:size}
+    \begin{tabular}{@{}lrrr@{}}
+      \toprule
+      \textbf{Cạnh mặt} & \textbf{Số mặt} & \textbf{TP} & \textbf{Recall} \\
+      \midrule
+      Nhỏ ($<16$\,px)      & 137 & 111 & \textbf{81,0\%} \\
+      Vừa (16--32\,px)     & 236 & 225 & 95,3\% \\
+      Lớn ($>32$\,px)      & 195 & 188 & 96,4\% \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.42\textwidth}
+    \centering
+    \caption{Phân loại lỗi (test)}
+    \label{tab:errors}
+    \begin{tabular}{@{}lr@{}}
+      \toprule
+      \textbf{Loại lỗi} & \textbf{Số lượng} \\
+      \midrule
+      Định vị đúng, sai lớp      & 5 \\
+      Không khớp nhãn nào (FP)   & 58 \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\paragraph{Kết luận từ phân tích lỗi.}
+\begin{enumerate}
+  \item \textbf{Kích thước là yếu tố quyết định.} Recall giảm khoảng 15 điểm với khuôn mặt
+        dưới 16\,px. Ở kích thước này, khuôn mặt chỉ còn vài chục pixel và vùng khẩu trang
+        chỉ còn vài pixel.
+  \item \textbf{Phân loại gần như đã được giải quyết} (chỉ 5 lỗi sai lớp trên 568 khuôn mặt).
+        Điểm nghẽn là khâu \emph{định vị} khuôn mặt nhỏ.
+  \item \textbf{Nhiều ``FP'' thực ra là nhãn thiếu.} Hình~\ref{fig:failure} cho thấy ở các ảnh
+        đám đông, mô hình phát hiện thêm những khuôn mặt nhỏ, mờ ở hậu cảnh mà người gán nhãn
+        bỏ qua. Vì vậy precision thực tế của mô hình \textbf{cao hơn} con số báo cáo.
+\end{enumerate}
+
+% =====================================================================
+\section{Minh hoạ kết quả dự đoán}
+% =====================================================================
+
+\subsection{Trên tập test}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.72\textheight]{test_gt_vs_pred.png}
+  \caption[So sánh nhãn thật và dự đoán trên tập test]{Trái: nhãn thật. Phải: dự đoán
+  (xanh = \wm, cam = \wom, kèm độ tin cậy). Mô hình phát hiện đúng cả khẩu trang trắng,
+  xanh, đen, xám và khuôn mặt không đeo khẩu trang (ảnh 182).}
+  \label{fig:gt-pred}
+\end{figure}
+
+Ở ảnh 60, khẩu trang được đeo \textbf{hở mũi} nhưng nhãn gốc là \wm{} và mô hình cũng học
+theo. Đây là một ví dụ về nhiễu nhãn của dataset.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.62\textheight]{test_failure_cases.png}
+  \caption[Các ca lỗi nhiều nhất trên tập test]{Ba ảnh test có nhiều lỗi nhất, đều là ảnh đám
+  đông. Ảnh 240 (61 mặt): mô hình bỏ sót vài mặt rất nhỏ ở mép và đoán nhầm vài mặt nghiêng.
+  Ảnh 706 và 255: mô hình dự đoán \textbf{nhiều hơn} nhãn thật (24 so với 17 và 19), và phần
+  lớn các box ``thừa'' là mặt đeo khẩu trang thật ở hậu cảnh không được gán nhãn.}
+  \label{fig:failure}
+\end{figure}
+
+\subsection{Trên ảnh mới ngoài dataset}
+
+Để kiểm tra khả năng tổng quát hoá, mô hình được thử trên 7 ảnh tải từ Wikimedia Commons
+(giấy phép tự do, xem \file{samples/CREDITS.md}). Các ảnh này có độ phân giải cao hơn
+(rộng 1280\,px), bối cảnh và góc chụp khác hẳn dữ liệu huấn luyện.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{new_images_pred.png}
+  \caption{Dự đoán trên ảnh mới ngoài dataset (confidence $\geq 0{,}35$)}
+  \label{fig:new}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Đánh giá định tính trên ảnh mới}
+  \label{tab:new}
+  \small
+  \begin{tabularx}{\textwidth}{@{}p{2.9cm}p{2.9cm}cY@{}}
+    \toprule
+    \textbf{Ảnh} & \textbf{Kết quả} & \textbf{Đúng?} & \textbf{Nhận xét} \\
+    \midrule
+    01 -- hai thiếu niên & 1 \wm, 1 \wom & Đúng &
+      Người bên phải \textbf{kéo khẩu trang xuống cằm} và được xếp \wom, khớp với định nghĩa
+      đã gộp nhãn ``đeo sai''. \\
+    02 -- Copenhagen & 2 \wm & Đúng & Đúng cả với khẩu trang đen và đỏ sẫm. \\
+    03 -- đám đông Shibuya & 14 \wm, 8 \wom & Một phần &
+      Phát hiện được nhiều mặt nhỏ nhưng bỏ sót một số mặt ở xa; vài box khó kiểm chứng bằng mắt. \\
+    04 -- N95 + kính râm & 1 \wm{} (0,71) & Đúng &
+      Kiểu khẩu trang N95 hiếm trong dữ liệu train nên độ tin cậy thấp hơn. \\
+    05 -- du khách Bruges & 1 \wm & Đúng &
+      Mặt nhỏ, đội mũ. Người phía sau bị che khuất không được phát hiện. \\
+    06 -- đám đông không đeo khẩu trang & 2 \wm, 4 \wom & Một phần &
+      Người đeo \textbf{mặt nạ trùm đầu} (balaclava) bị xếp \wm{} (0,81), một dạng che mặt mô hình
+      chưa từng thấy. Nhiều mặt bị gối che không được phát hiện. \\
+    07 -- tượng đeo khẩu trang & 2 \wm & Một phần &
+      ``Đúng'' về thị giác, nhưng đây là \textbf{tượng}. Mô hình không phân biệt được người thật
+      với tượng hay ảnh in. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Nhận xét và hạn chế}
+% =====================================================================
+
+\subsection{Điểm mạnh}
+\begin{itemize}
+  \item Đạt \textbf{mAP50 = 0,935} và \textbf{mAP50-95 = 0,657} trên tập test với chỉ 597 ảnh
+        train, nhờ transfer learning từ COCO.
+  \item Phân loại hai lớp gần như hoàn hảo khi đã định vị được khuôn mặt (chỉ khoảng 1--2\%
+        nhầm lớp).
+  \item Nhanh (trên 100 FPS với GPU laptop), nhẹ (19\,MB), và tổng quát hoá khá tốt sang ảnh
+        ngoài dataset với khẩu trang nhiều màu và kiểu dáng.
+\end{itemize}
+
+\subsection{Hạn chế}
+\begin{enumerate}[label=(H\arabic*)]
+  \item \label{lim:small} \textbf{Khuôn mặt nhỏ} ($<16$\,px): recall chỉ khoảng 81\%, là nguồn lỗi lớn nhất.
+  \item \label{lim:imb} \textbf{Mất cân bằng lớp} (4:1): lớp \wom{} có recall thấp hơn \wm{} khoảng
+        7 điểm. Trong ứng dụng giám sát, đây lại là lớp quan trọng nhất cần phát hiện.
+  \item \label{lim:label} \textbf{Chất lượng nhãn}: nhãn thiếu ở hậu cảnh làm sai lệch precision, và một
+        số khuôn mặt đeo hở mũi lại mang nhãn \wm. Mô hình học theo nên chưa phân biệt tốt
+        ``đeo đúng'' và ``đeo sai''.
+  \item \label{lim:merge} \textbf{Gộp lớp \inc}: lớp này chỉ có 123 mẫu, nên khả năng nhận diện ``đeo sai''
+        chủ yếu đến từ các ca rõ ràng (kéo hẳn xuống cằm). Các ca tinh tế (hở mũi) chưa đáng tin.
+  \item \label{lim:cover} \textbf{Không phân biệt ``che mặt'' với ``khẩu trang''}: mặt nạ trùm đầu, khăn
+        quàng hay tay che miệng có thể bị xếp \wm. Mô hình cũng phát hiện trên tượng hoặc ảnh in.
+  \item \label{lim:test} \textbf{Tập test nhỏ} (128 ảnh) nên chỉ số có phương sai lớn; cần
+        cross-validation để kết luận chắc chắn hơn.
+  \item \label{lim:domain} \textbf{Lệch miền}: ảnh train chủ yếu là ảnh báo chí độ phân giải thấp
+        (khoảng 400\,px), khác với camera giám sát thực tế (góc cao, hồng ngoại ban đêm).
+\end{enumerate}
+
+% =====================================================================
+\section{Đề xuất cải thiện}
+% =====================================================================
+
+Bảng~\ref{tab:improve} liệt kê các hướng cải thiện, kèm hạn chế mà mỗi hướng giải quyết.
+
+\begin{table}[H]
+  \centering
+  \caption{Đề xuất cải thiện}
+  \label{tab:improve}
+  \small
+  \begin{tabularx}{\textwidth}{@{}p{3.3cm}Yp{2.0cm}@{}}
+    \toprule
+    \textbf{Hướng} & \textbf{Cách làm cụ thể} & \textbf{Hạn chế} \\
+    \midrule
+    Tăng độ phân giải đầu vào & Huấn luyện và suy luận ở \texttt{imgsz} = 960--1280, hoặc dùng
+      SAHI~\cite{akyon2022sahi} (cắt ảnh thành ô, dự đoán từng ô rồi ghép lại) & \ref{lim:small} \\
+    Thêm đầu dự đoán P2 & Dùng cấu hình \file{yolo11-p2.yaml} (stride 4) & \ref{lim:small} \\
+    Cân bằng lớp & Oversample ảnh chứa \wom; tăng trọng số cls loss; copy-paste augmentation
+      cho khuôn mặt không đeo khẩu trang & \ref{lim:imb} \\
+    Làm sạch nhãn & Dùng chính mô hình gợi ý khuôn mặt bị thiếu nhãn (pseudo-label) để người
+      kiểm duyệt lại; sửa các ca hở mũi & \ref{lim:label} \\
+    Bổ sung dữ liệu & Kết hợp các dataset công khai khác như MAFA~\cite{ge2017mafa},
+      MaskedFace-Net~\cite{cabani2021maskedface} (cho ca đeo sai) & \ref{lim:merge}, \ref{lim:cover}, \ref{lim:domain} \\
+    Pipeline 2 giai đoạn & Face detector chuyên dụng (RetinaFace~\cite{deng2020retinaface},
+      SCRFD~\cite{guo2021scrfd}) kết hợp bộ phân loại 3 lớp (đúng / sai / không) trên ảnh cắt
+      khuôn mặt & \ref{lim:small}, \ref{lim:merge} \\
+    Chọn ngưỡng theo ứng dụng & Hạ ngưỡng confidence cho lớp \wom{} để ưu tiên recall (giám sát),
+      hoặc dùng ngưỡng tối ưu F1 & \ref{lim:imb} \\
+    Đánh giá vững hơn & K-fold cross-validation ($k=5$), báo cáo trung bình $\pm$ độ lệch chuẩn & \ref{lim:test} \\
+    Mô hình lớn hơn / ensemble & YOLO11m/l, test-time augmentation, Weighted Boxes
+      Fusion~\cite{solovyev2021wbf} & chung \\
+    Triển khai & Export ONNX / TensorRT, chạy thời gian thực trên video, thêm tracking
+      (ByteTrack~\cite{zhang2022bytetrack}) để đếm người không đeo khẩu trang theo thời gian & ứng dụng \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Ứng dụng minh hoạ}
+% =====================================================================
+
+Ứng dụng web \file{app.py} được viết bằng \textbf{Gradio}, cho phép:
+\begin{itemize}
+  \item \textbf{tải ảnh lên} (kéo--thả hoặc chọn file) hoặc chọn ảnh ví dụ có sẵn trong \file{samples/};
+  \item \textbf{điều chỉnh ngưỡng confidence} bằng thanh trượt;
+  \item xem ảnh kết quả với bbox tô màu (xanh = đeo, cam = không đeo hoặc đeo sai),
+        \textbf{số lượng mỗi lớp} và \textbf{tỉ lệ tuân thủ}.
+\end{itemize}
+
+Ví dụ với ảnh \file{01\_teens\_madison.jpg}, ứng dụng trả về: \emph{``Phát hiện 2 khuôn mặt
+--- Đeo khẩu trang: 1 --- Không đeo / đeo sai: 1 --- Tỉ lệ tuân thủ: 50\%''}.
+
+Cách chạy:
+\begin{lstlisting}[language=bash]
+.venv/Scripts/python app.py
+# then open http://127.0.0.1:7860
+\end{lstlisting}
+
+% Bỏ chú thích khối dưới khi đã có ảnh chụp màn hình giao diện (figures/app_screenshot.png)
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\textwidth]{app_screenshot.png}
+%   \caption{Giao diện ứng dụng web Gradio}
+%   \label{fig:app}
+% \end{figure}
+
+% =====================================================================
+\section{Kết luận}
+% =====================================================================
+
+Bài thực hành đã xây dựng một hệ thống phát hiện đeo khẩu trang hoàn chỉnh, từ khâu chuyển
+đổi dữ liệu, huấn luyện YOLO11s, đánh giá và phân tích lỗi đến ứng dụng web. Mô hình đạt
+\textbf{mAP50 = 0,935} trên tập test và chạy được thời gian thực. Phân tích cho thấy nút
+thắt hiện nay \textbf{không nằm ở khâu phân loại} (gần như không nhầm lớp) mà nằm ở
+\textbf{phát hiện khuôn mặt nhỏ} và \textbf{chất lượng, độ cân bằng của dữ liệu}. Đây là các
+hướng ưu tiên để cải thiện tiếp theo.
+
+% =====================================================================
+\appendix
+\section{Tái lập kết quả}
+% =====================================================================
+
+\begin{table}[H]
+  \centering
+  \caption{Các thành phần mã nguồn}
+  \label{tab:code}
+  \begin{tabularx}{\textwidth}{@{}lY@{}}
+    \toprule
+    \textbf{File} & \textbf{Chức năng} \\
+    \midrule
+    \file{src/prepare\_data.py} & VOC $\rightarrow$ YOLO, gộp lớp, chia tập, vẽ Hình~\ref{fig:stats}--\ref{fig:samples} \\
+    \file{src/train.py}         & Huấn luyện YOLO11s \\
+    \file{src/evaluate.py}      & Đánh giá val/test, phân tích lỗi, vẽ Hình~\ref{fig:cm}--\ref{fig:failure},
+                                  ghi \file{docs/metrics.json} \\
+    \file{src/predict.py}       & Dự đoán trên ảnh mới, vẽ Hình~\ref{fig:new} \\
+    \file{app.py}               & Ứng dụng web Gradio \\
+    \file{runs/yolo11s\_mask/weights/best.pt} & Trọng số mô hình tốt nhất \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Môi trường: Python 3.11, PyTorch 2.11 + CUDA 12.8, Ultralytics 8.4.238, Gradio.
+
+\begin{lstlisting}[language=bash]
+python -m venv .venv
+.venv/Scripts/python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+.venv/Scripts/python -m pip install ultralytics gradio pandas
+
+.venv/Scripts/python src/prepare_data.py
+.venv/Scripts/python src/train.py
+.venv/Scripts/python src/evaluate.py
+.venv/Scripts/python src/predict.py samples/
+.venv/Scripts/python app.py
+\end{lstlisting}
+
+% =====================================================================
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{Tài liệu tham khảo}
+
+\bibitem{kaggle_mask}
+A.~Maranhão (Larxel), \emph{Face Mask Detection}, Kaggle, 2020.
+\url{https://www.kaggle.com/datasets/andrewmvd/face-mask-detection}
+
+\bibitem{yolo11}
+G.~Jocher and J.~Qiu, \emph{Ultralytics YOLO11}, 2024.
+\url{https://github.com/ultralytics/ultralytics}
+
+\bibitem{redmon2016yolo}
+J.~Redmon, S.~Divvala, R.~Girshick, and A.~Farhadi, ``You Only Look Once: Unified, Real-Time
+Object Detection,'' in \emph{CVPR}, 2016.
+
+\bibitem{ren2015faster}
+S.~Ren, K.~He, R.~Girshick, and J.~Sun, ``Faster R-CNN: Towards Real-Time Object Detection with
+Region Proposal Networks,'' in \emph{NeurIPS}, 2015.
+
+\bibitem{lin2014coco}
+T.-Y.~Lin \emph{et al.}, ``Microsoft COCO: Common Objects in Context,'' in \emph{ECCV}, 2014.
+
+\bibitem{lin2017fpn}
+T.-Y.~Lin, P.~Dollár, R.~Girshick, K.~He, B.~Hariharan, and S.~Belongie, ``Feature Pyramid
+Networks for Object Detection,'' in \emph{CVPR}, 2017.
+
+\bibitem{liu2018panet}
+S.~Liu, L.~Qi, H.~Qin, J.~Shi, and J.~Jia, ``Path Aggregation Network for Instance
+Segmentation,'' in \emph{CVPR}, 2018.
+
+\bibitem{zheng2020ciou}
+Z.~Zheng, P.~Wang, W.~Liu, J.~Li, R.~Ye, and D.~Ren, ``Distance-IoU Loss: Faster and Better
+Learning for Bounding Box Regression,'' in \emph{AAAI}, 2020.
+
+\bibitem{li2020gfl}
+X.~Li \emph{et al.}, ``Generalized Focal Loss: Learning Qualified and Distributed Bounding Boxes
+for Dense Object Detection,'' in \emph{NeurIPS}, 2020.
+
+\bibitem{feng2021tood}
+C.~Feng, Y.~Zhong, Y.~Gao, M.~R.~Scott, and W.~Huang, ``TOOD: Task-aligned One-stage Object
+Detection,'' in \emph{ICCV}, 2021.
+
+\bibitem{akyon2022sahi}
+F.~C.~Akyon, S.~O.~Altinuc, and A.~Temizel, ``Slicing Aided Hyper Inference and Fine-tuning for
+Small Object Detection,'' in \emph{ICIP}, 2022.
+
+\bibitem{ge2017mafa}
+S.~Ge, J.~Li, Q.~Ye, and Z.~Luo, ``Detecting Masked Faces in the Wild with LLE-CNNs,'' in
+\emph{CVPR}, 2017.
+
+\bibitem{cabani2021maskedface}
+A.~Cabani, K.~Hammoudi, H.~Benhabiles, and M.~Melkemi, ``MaskedFace-Net -- A Dataset of Correctly/
+Incorrectly Masked Face Images in the Context of COVID-19,'' \emph{Smart Health}, vol.~19, 2021.
+
+\bibitem{deng2020retinaface}
+J.~Deng, J.~Guo, E.~Ververas, I.~Kotsia, and S.~Zafeiriou, ``RetinaFace: Single-Shot Multi-Level
+Face Localisation in the Wild,'' in \emph{CVPR}, 2020.
+
+\bibitem{guo2021scrfd}
+J.~Guo, J.~Deng, A.~Lattas, and S.~Zafeiriou, ``Sample and Computation Redistribution for
+Efficient Face Detection,'' in \emph{ICLR}, 2022.
+
+\bibitem{solovyev2021wbf}
+R.~Solovyev, W.~Wang, and T.~Gabruseva, ``Weighted Boxes Fusion: Ensembling Boxes from Different
+Object Detection Models,'' \emph{Image and Vision Computing}, vol.~107, 2021.
+
+\bibitem{zhang2022bytetrack}
+Y.~Zhang \emph{et al.}, ``ByteTrack: Multi-Object Tracking by Associating Every Detection Box,''
+in \emph{ECCV}, 2022.
+
+\end{thebibliography}
+
+\end{document}

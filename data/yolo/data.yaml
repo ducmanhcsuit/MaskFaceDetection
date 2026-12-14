@@ -1,0 +1,7 @@
+path: C:/Users/LOQ/Documents/CS406/Lab05/data/yolo
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: with_mask
+  1: without_mask

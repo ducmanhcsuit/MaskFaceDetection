@@ -1,0 +1,53 @@
+{
+  "orig_class_counts": {
+    "with_mask": 3232,
+    "without_mask": 717,
+    "mask_weared_incorrect": 123
+  },
+  "split": {
+    "train": {
+      "images": 597,
+      "with_mask": 2233,
+      "without_mask": 570
+    },
+    "val": {
+      "images": 128,
+      "without_mask": 120,
+      "with_mask": 581
+    },
+    "test": {
+      "images": 128,
+      "with_mask": 418,
+      "without_mask": 150
+    }
+  },
+  "total_images": 853,
+  "total_boxes": 4072,
+  "boxes_per_img_mean": 4.773739742086753,
+  "boxes_per_img_max": 115,
+  "img_size_counts": [
+    [
+      "301x400",
+      184
+    ],
+    [
+      "400x267",
+      143
+    ],
+    [
+      "400x225",
+      88
+    ],
+    [
+      "400x300",
+      51
+    ],
+    [
+      "400x226",
+      50
+    ]
+  ],
+  "box_side_px_median": 22.978250586152114,
+  "ratio_side_lt16px": 0.2829076620825147,
+  "ratio_side_lt32px": 0.681483300589391
+}
